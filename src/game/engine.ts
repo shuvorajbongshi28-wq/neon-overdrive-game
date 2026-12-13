@@ -33,6 +33,7 @@ export const PHYSICS = {
   COMBO_DURATION: 3.4,
   OVERDRIVE_DURATION: 5.5,
   CHRONO_DURATION: 5.5,
+  REVIVE_INVULN_DURATION: 2.0,
   BASE_WORLD_SPEED: 430,
   MAX_WORLD_SPEED: 980,
 } as const;
@@ -100,6 +101,7 @@ export function createInitialSim(
     obstacles: [],
     pickups: [],
     isNewHighScore: false,
+    reviveUsed: false,
   };
 }
 
@@ -703,6 +705,48 @@ export function finalizeRun(sim: SimulationState): void {
   }
 }
 
+export function reviveSimulation(sim: SimulationState): boolean {
+  if (sim.phase !== 'gameover' || sim.reviveUsed) {
+    return false;
+  }
+  sim.reviveUsed = true;
+  sim.hull = 1;
+  sim.phase = 'playing';
+  sim.hitstopTimer = 0;
+  sim.damageFlash = 0;
+  sim.trauma = 0;
+
+  const p = sim.player;
+  p.invulnTimer = PHYSICS.REVIVE_INVULN_DURATION;
+  p.hitFlashTimer = 0;
+  p.vx = 0;
+  p.vy = 0;
+  p.sliding = false;
+  p.height = PHYSICS.PLAYER_HEIGHT;
+  p.y = sim.groundY - p.height;
+  p.grounded = true;
+  p.jumpsRemaining = 2;
+
+  // Clear obstacles close to the player so revive has a clean runway
+  const safeRightX = p.x + p.width + 240;
+  const safeLeftX = p.x - 80;
+  sim.obstacles = sim.obstacles.filter(
+    (obs) => obs.x > safeRightX || obs.x + obs.width < safeLeftX
+  );
+  sim.spawnTimer = Math.max(sim.spawnTimer, 0.9);
+  return true;
+}
+
+export function applyRewardPowerUp(sim: SimulationState, kind: PowerUpType): void {
+  if (kind === 'shield') {
+    sim.hasShield = true;
+  } else if (kind === 'overdrive') {
+    sim.overdriveTimer = PHYSICS.OVERDRIVE_DURATION;
+  } else if (kind === 'chrono') {
+    sim.chronoTimer = PHYSICS.CHRONO_DURATION;
+  }
+}
+
 export function buildSnapshot(sim: SimulationState): GameSnapshot {
   return {
     phase: sim.phase,
@@ -722,6 +766,8 @@ export function buildSnapshot(sim: SimulationState): GameSnapshot {
     speedMultiplier: Number((sim.worldSpeed / PHYSICS.BASE_WORLD_SPEED).toFixed(1)),
     isNewHighScore: sim.isNewHighScore,
     damageFlash: sim.damageFlash,
+    canRevive: !sim.reviveUsed,
+    reviveUsed: sim.reviveUsed,
   };
 }
 

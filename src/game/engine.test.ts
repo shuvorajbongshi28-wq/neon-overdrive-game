@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PHYSICS,
+  applyRewardPowerUp,
   buildSnapshot,
   computeDifficultySpeed,
   computeSpawnInterval,
   computeTimeScale,
   createInitialSim,
+  reviveSimulation,
   stepSimulation,
 } from './engine';
 import type { InputState } from './types';
@@ -164,4 +166,76 @@ test('survives opening seconds without input', () => {
   }
   assert.equal(sim.phase, 'playing');
   assert.equal(sim.hull, PHYSICS.MAX_HULL);
+});
+
+test('reviveSimulation restores 1 hull, grants 2s invulnerability, preserves score, and allows only once per run', () => {
+  const sim = createInitialSim(1280, 720, 0, 'playing');
+  sim.score = 1250;
+  sim.distance = 84;
+  sim.hull = 0;
+  sim.phase = 'gameover';
+  sim.obstacles.push(
+    {
+      id: 10,
+      kind: 'pylon',
+      x: sim.player.x + 30,
+      y: sim.groundY - 56,
+      baseY: sim.groundY - 56,
+      width: 44,
+      height: 56,
+      vx: 0,
+      phase: 0,
+      telegraphTimer: 0,
+      telegraphDuration: 0,
+      activeAttack: false,
+      destroyed: false,
+      passed: false,
+    },
+    {
+      id: 11,
+      kind: 'pylon',
+      x: sim.player.x + 480,
+      y: sim.groundY - 56,
+      baseY: sim.groundY - 56,
+      width: 44,
+      height: 56,
+      vx: 0,
+      phase: 0,
+      telegraphTimer: 0,
+      telegraphDuration: 0,
+      activeAttack: false,
+      destroyed: false,
+      passed: false,
+    }
+  );
+
+  assert.equal(reviveSimulation(sim), true);
+  assert.equal(sim.phase, 'playing');
+  assert.equal(sim.hull, 1);
+  assert.equal(sim.player.invulnTimer, PHYSICS.REVIVE_INVULN_DURATION);
+  assert.equal(sim.score, 1250);
+  assert.equal(sim.distance, 84);
+  assert.equal(sim.reviveUsed, true);
+  // Immediate hazard cleared while distant obstacle remains
+  assert.equal(sim.obstacles.length, 1);
+  assert.equal(sim.obstacles[0].id, 11);
+
+  // Second revive in same run is rejected
+  sim.hull = 0;
+  sim.phase = 'gameover';
+  assert.equal(reviveSimulation(sim), false);
+  assert.equal(sim.phase, 'gameover');
+  assert.equal(buildSnapshot(sim).canRevive, false);
+});
+
+test('applyRewardPowerUp activates shield, overdrive, and chrono', () => {
+  const sim = createInitialSim(1280, 720, 0, 'playing');
+  applyRewardPowerUp(sim, 'shield');
+  assert.equal(sim.hasShield, true);
+
+  applyRewardPowerUp(sim, 'overdrive');
+  assert.equal(sim.overdriveTimer, PHYSICS.OVERDRIVE_DURATION);
+
+  applyRewardPowerUp(sim, 'chrono');
+  assert.equal(sim.chronoTimer, PHYSICS.CHRONO_DURATION);
 });

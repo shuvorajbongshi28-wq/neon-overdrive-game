@@ -1,4 +1,4 @@
-import { Home, Play, RotateCcw } from 'lucide-react';
+import { HeartPulse, Home, Play, RotateCcw, Sparkles } from 'lucide-react';
 import type { GameSnapshot } from '../game/types';
 
 interface StatusModalProps {
@@ -7,6 +7,8 @@ interface StatusModalProps {
   onResume?: () => void;
   onRestart: () => void;
   onReturnTitle: () => void;
+  onWatchAdRevive?: () => void;
+  onOpenRewardedPowerUp?: () => void;
 }
 
 export function StatusModal({
@@ -15,6 +17,8 @@ export function StatusModal({
   onResume,
   onRestart,
   onReturnTitle,
+  onWatchAdRevive,
+  onOpenRewardedPowerUp,
 }: StatusModalProps) {
   const isPaused = mode === 'paused';
 
@@ -70,32 +74,72 @@ export function StatusModal({
           </div>
         </div>
 
-        <div className="mt-3 flex items-center justify-between text-xs text-slate-400 font-mono-tabular">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono-tabular">
           <span>Cores Collected: {snapshot.coresCollected}</span>
           <span>Peak Combo: x{snapshot.bestCombo}</span>
         </div>
 
+        {/* Active Power-ups indicator on Pause modal */}
+        {isPaused && (snapshot.hasShield || snapshot.overdriveTimer > 0 || snapshot.chronoTimer > 0) && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-mono-tabular text-cyan-300">
+            {snapshot.hasShield && <span>Shield Ready</span>}
+            {snapshot.overdriveTimer > 0 && (
+              <span className="text-[#FF2A85]">Overdrive {snapshot.overdriveTimer.toFixed(1)}s</span>
+            )}
+            {snapshot.chronoTimer > 0 && (
+              <span className="text-violet-300">Chrono {snapshot.chronoTimer.toFixed(1)}s</span>
+            )}
+          </div>
+        )}
+
         {/* Primary & Secondary Actions */}
         <div className="mt-7 flex flex-col gap-3">
           {isPaused && onResume ? (
-            <button
-              type="button"
-              onClick={onResume}
-              className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 bg-[#00F0FF] hover:bg-[#5CF6FF] text-[#070913] font-display font-bold text-base tracking-wider rounded-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-300 whitespace-nowrap"
-            >
-              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-              <span>Resume</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onResume}
+                className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 bg-[#00F0FF] hover:bg-[#5CF6FF] text-[#070913] font-display font-bold text-base tracking-wider rounded-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-300 whitespace-nowrap"
+              >
+                <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+                <span>Resume</span>
+              </button>
+
+              {onOpenRewardedPowerUp && (
+                <button
+                  type="button"
+                  onClick={onOpenRewardedPowerUp}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#141B36] hover:bg-[#1C264A] border border-amber-400/50 hover:border-amber-300 text-amber-300 font-display font-bold text-sm sm:text-base tracking-wide rounded-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300 whitespace-nowrap"
+                >
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                  <span>Rewarded Power-Up</span>
+                </button>
+              )}
+            </>
           ) : (
-            <button
-              type="button"
-              data-start="true"
-              onClick={onRestart}
-              className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 bg-[#00F0FF] hover:bg-[#5CF6FF] text-[#070913] font-display font-bold text-base tracking-wider rounded-sm shadow-[0_0_20px_rgba(0,240,255,0.35)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-300 whitespace-nowrap"
-            >
-              <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              <span>Play Again</span>
-            </button>
+            <>
+              {snapshot.canRevive && onWatchAdRevive && (
+                <button
+                  type="button"
+                  data-testid="revive-ad-btn"
+                  onClick={onWatchAdRevive}
+                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 bg-amber-400 hover:bg-amber-300 text-[#070913] font-display font-bold text-base tracking-wider rounded-sm shadow-[0_0_20px_rgba(251,191,36,0.3)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300 whitespace-nowrap"
+                >
+                  <HeartPulse className="w-4 h-4" aria-hidden="true" />
+                  <span>Watch Ad for +1 Life</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                data-start="true"
+                onClick={onRestart}
+                className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 bg-[#00F0FF] hover:bg-[#5CF6FF] text-[#070913] font-display font-bold text-base tracking-wider rounded-sm shadow-[0_0_20px_rgba(0,240,255,0.35)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-300 whitespace-nowrap"
+              >
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                <span>Play Again</span>
+              </button>
+            </>
           )}
 
           <div className="grid grid-cols-2 gap-3">

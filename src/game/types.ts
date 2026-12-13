@@ -2,6 +2,8 @@ export type GamePhase = 'title' | 'playing' | 'paused' | 'gameover';
 
 export type PowerUpType = 'shield' | 'overdrive' | 'chrono';
 
+export type RewardType = 'revive' | PowerUpType;
+
 export type ObstacleKind = 'pylon' | 'sweeper' | 'charger';
 
 export interface PlayerState {
@@ -107,6 +109,8 @@ export interface GameSnapshot {
   speedMultiplier: number;
   isNewHighScore: boolean;
   damageFlash: number;
+  canRevive: boolean;
+  reviveUsed: boolean;
 }
 
 export interface GameEvents {
@@ -121,6 +125,7 @@ export interface GameEvents {
   playerHit?: { x: number; y: number; remainingHull: number };
   chargerTelegraph?: boolean;
   chargerLunge?: boolean;
+  revived?: boolean;
   gameOver?: boolean;
 }
 
@@ -155,4 +160,12 @@ export interface SimulationState {
   obstacles: Obstacle[];
   pickups: Pickup[];
   isNewHighScore: boolean;
+  reviveUsed: boolean;
+}
+
+declare global {
+  interface Window {
+    onRewardedAdComplete?: (reward?: RewardType | { type: RewardType }) => void;
+    showMobileRewardedAd?: (rewardType: RewardType) => void;
+  }
 }

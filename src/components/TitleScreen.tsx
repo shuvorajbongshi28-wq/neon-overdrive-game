@@ -1,17 +1,28 @@
-import { Play, Volume2, VolumeX } from 'lucide-react';
+import { Play, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import type { PowerUpType } from '../game/types';
 
 interface TitleScreenProps {
   highScore: number;
   muted: boolean;
+  armedPowerUp: PowerUpType | null;
   onStart: () => void;
   onToggleMute: () => void;
+  onOpenRewardedPowerUp: () => void;
 }
+
+const ARMED_LABELS: Record<PowerUpType, string> = {
+  shield: 'Aegis Shield Armed',
+  overdrive: 'Overdrive Boost Armed',
+  chrono: 'Chrono Slow Armed',
+};
 
 export function TitleScreen({
   highScore,
   muted,
+  armedPowerUp,
   onStart,
   onToggleMute,
+  onOpenRewardedPowerUp,
 }: TitleScreenProps) {
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 sm:p-10 md:p-14 pointer-events-none">
@@ -80,17 +91,29 @@ export function TitleScreen({
             Pilot your cyber-cycle through high-speed neon traffic, chain energy cores for combo multipliers, and survive the surge.
           </p>
 
-          {highScore > 0 && (
-            <div className="mt-4 flex items-center gap-3 text-sm text-cyan-300">
-              <span className="text-slate-400">Best Score</span>
-              <span aria-hidden="true" className="text-slate-600">/</span>
-              <span className="font-mono-tabular font-bold text-base text-cyan-300">
-                {highScore.toLocaleString()}
-              </span>
+          {(highScore > 0 || armedPowerUp) && (
+            <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-cyan-300">
+              {highScore > 0 && (
+                <>
+                  <span className="text-slate-400">Best Score</span>
+                  <span aria-hidden="true" className="text-slate-600">/</span>
+                  <span className="font-mono-tabular font-bold text-base text-cyan-300">
+                    {highScore.toLocaleString()}
+                  </span>
+                </>
+              )}
+              {highScore > 0 && armedPowerUp && (
+                <span aria-hidden="true" className="text-slate-600">·</span>
+              )}
+              {armedPowerUp && (
+                <span data-testid="armed-powerup-label" className="font-mono-tabular font-semibold text-amber-300">
+                  {ARMED_LABELS[armedPowerUp]}
+                </span>
+              )}
             </div>
           )}
 
-          <div className="mt-7 flex items-center gap-4">
+          <div className="mt-7 flex flex-wrap items-center gap-3 sm:gap-4">
             <button
               type="button"
               data-start="true"
@@ -99,6 +122,15 @@ export function TitleScreen({
             >
               <Play className="w-5 h-5 fill-current" aria-hidden="true" />
               <span>Start Run</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenRewardedPowerUp}
+              className="inline-flex items-center gap-2 px-5 py-3.5 bg-[#0E1529]/90 hover:bg-[#16213F] border border-amber-400/50 hover:border-amber-300 text-amber-300 font-display font-bold text-sm sm:text-base tracking-wide rounded-sm transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300 whitespace-nowrap shrink-0"
+            >
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <span>Rewarded Power-Up</span>
             </button>
           </div>
         </div>

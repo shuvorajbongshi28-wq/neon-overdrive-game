@@ -1,19 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHud, type HudDomRefs } from './components/GameHud';
+import { RewardedAdModal } from './components/RewardedAdModal';
 import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
 import { soundEngine } from './game/audio';
 import {
   PHYSICS,
+  applyRewardPowerUp,
   buildSnapshot,
   createInitialSim,
   loadHighScore,
   resizeSimViewport,
+  reviveSimulation,
   saveHighScore,
   stepSimulation,
 } from './game/engine';
 import { CyberCanvasRenderer } from './game/renderer';
-import type { GamePhase, GameSnapshot, InputState, SimulationState } from './game/types';
+import type {
+  GamePhase,
+  GameSnapshot,
+  InputState,
+  PowerUpType,
+  RewardType,
+  SimulationState,
+} from './game/types';
 
 function shouldAutostart(): boolean {
   if (typeof window === 'undefined') return false;
@@ -56,6 +66,13 @@ export default function App() {
 
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => buildSnapshot(simRef.current));
   const [muted, setMuted] = useState(false);
+  const [armedPowerUp, setArmedPowerUp] = useState<PowerUpType | null>(null);
+  const armedPowerUpRef = useRef<PowerUpType | null>(null);
+  const [adModal, setAdModal] = useState<{
+    step: 'select-powerup' | 'watching';
+    reward: RewardType | null;
+  } | null>(null);
+  const pendingAdRewardRef = useRef<RewardType | null>(null);
 
   const syncBodyState = useCallback((phase: GamePhase) => {
     if (typeof document !== 'undefined') {
@@ -83,7 +100,13 @@ export default function App() {
     const w = window.innerWidth || 1280;
     const h = window.innerHeight || 720;
     const best = Math.max(loadHighScore(), simRef.current.highScore);
-    simRef.current = createInitialSim(w, h, best, 'playing');
+    const nextSim = createInitialSim(w, h, best, 'playing');
+    if (armedPowerUpRef.current) {
+      applyRewardPowerUp(nextSim, armedPowerUpRef.current);
+      armedPowerUpRef.current = null;
+      setArmedPowerUp(null);
+    }
+    simRef.current = nextSim;
     rendererRef.current?.resetEffects();
     syncBodyState('playing');
     setSnapshot(buildSnapshot(simRef.current));
@@ -132,6 +155,113 @@ export default function App() {
     });
   }, []);
 
+  const grantReward = useCallback(
+    (reward: RewardType) => {
+      pendingAdRewardRef.current = null;
+      setAdModal(null);
+
+      if (reward === 'revive') {
+        const revived = reviveSimulation(simRef.current);
+        if (revived) {
+          clearHeldInputs();
+          soundEngine.unlock();
+          soundEngine.resumeFromPause();
+          soundEngine.playPowerUp('shield');
+          const p = simRef.current.player;
+          rendererRef.current?.spawnBurst(
+            p.x + p.width * 0.5,
+            p.y + p.height * 0.5,
+            '#00F0FF',
+            24,
+            340,
+            220,
+            4
+          );
+          rendererRef.current?.spawnPopup(
+            p.x + p.width * 0.5,
+            p.y - 18,
+            '+1 LIFE · 2s SHIELD',
+            '#FBBF24'
+          );
+          syncBodyState('playing');
+          setSnapshot(buildSnapshot(simRef.current));
+          canvasRef.current?.focus();
+        }
+        return;
+      }
+
+      // Power-up reward
+      soundEngine.unlock();
+      soundEngine.playPowerUp(reward);
+
+      if (simRef.current.phase === 'title') {
+        armedPowerUpRef.current = reward;
+        setArmedPowerUp(reward);
+        return;
+      }
+
+      applyRewardPowerUp(simRef.current, reward);
+      const p = simRef.current.player;
+      const color =
+        reward === 'shield' ? '#00F0FF' : reward === 'overdrive' ? '#FF2A85' : '#8B5CF6';
+      const label =
+        reward === 'shield'
+          ? 'SHIELD ARMED'
+          : reward === 'overdrive'
+            ? 'OVERDRIVE READY'
+            : 'CHRONO READY';
+      rendererRef.current?.spawnBurst(p.x + p.width * 0.5, p.y + p.height * 0.5, color, 18, 280, 140, 4);
+      rendererRef.current?.spawnPopup(p.x + p.width * 0.5, p.y - 18, label, color);
+      setSnapshot(buildSnapshot(simRef.current));
+    },
+    [clearHeldInputs, syncBodyState]
+  );
+
+  // Register clean window.onRewardedAdComplete hook for native mobile / web preview integration
+  useEffect(() => {
+    window.onRewardedAdComplete = (rewardArg?: RewardType | { type: RewardType }) => {
+      const resolved: RewardType | null =
+        typeof rewardArg === 'string'
+          ? rewardArg
+          : rewardArg && typeof rewardArg === 'object' && 'type' in rewardArg
+            ? rewardArg.type
+            : pendingAdRewardRef.current;
+
+      if (
+        resolved === 'revive' ||
+        resolved === 'shield' ||
+        resolved === 'overdrive' ||
+        resolved === 'chrono'
+      ) {
+        grantReward(resolved);
+      }
+    };
+
+    return () => {
+      delete window.onRewardedAdComplete;
+    };
+  }, [grantReward]);
+
+  const openReviveAd = useCallback(() => {
+    if (simRef.current.phase !== 'gameover' || simRef.current.reviveUsed) return;
+    pendingAdRewardRef.current = 'revive';
+    if (typeof window.showMobileRewardedAd === 'function') {
+      window.showMobileRewardedAd('revive');
+      return;
+    }
+    setAdModal({ step: 'watching', reward: 'revive' });
+  }, []);
+
+  const openRewardedPowerUpModal = useCallback(() => {
+    pendingAdRewardRef.current = null;
+    setAdModal({ step: 'select-powerup', reward: null });
+  }, []);
+
+  const cancelAdModal = useCallback(() => {
+    pendingAdRewardRef.current = null;
+    setAdModal(null);
+  }, []);
+
   const handleTouchAction = useCallback(
     (action: 'left' | 'right' | 'jump' | 'slide' | 'dash', pressed: boolean) => {
       soundEngine.unlock();
@@ -159,6 +289,14 @@ export default function App() {
       code === 'Space' || code === 'ArrowUp' || code === 'KeyW';
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (adModal) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          cancelAdModal();
+        }
+        return;
+      }
+
       const phase = simRef.current.phase;
 
       if (e.code === 'KeyM') {
@@ -250,7 +388,7 @@ export default function App() {
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [clearHeldInputs, pauseRun, resumeRun, startNewRun, toggleMute]);
+  }, [adModal, cancelAdModal, clearHeldInputs, pauseRun, resumeRun, startNewRun, toggleMute]);
 
   // Isolated 60fps Canvas Loop (mounts once, never tears down on React state updates)
   useEffect(() => {
@@ -504,8 +642,10 @@ export default function App() {
         <TitleScreen
           highScore={snapshot.highScore}
           muted={muted}
+          armedPowerUp={armedPowerUp}
           onStart={startNewRun}
           onToggleMute={toggleMute}
+          onOpenRewardedPowerUp={openRewardedPowerUpModal}
         />
       )}
 
@@ -528,6 +668,20 @@ export default function App() {
           onResume={snapshot.phase === 'paused' ? resumeRun : undefined}
           onRestart={startNewRun}
           onReturnTitle={returnToTitle}
+          onWatchAdRevive={snapshot.phase === 'gameover' ? openReviveAd : undefined}
+          onOpenRewardedPowerUp={snapshot.phase === 'paused' ? openRewardedPowerUpModal : undefined}
+        />
+      )}
+
+      {adModal && (
+        <RewardedAdModal
+          initialStep={adModal.step}
+          initialReward={adModal.reward}
+          onSelectReward={(reward) => {
+            pendingAdRewardRef.current = reward;
+          }}
+          onComplete={grantReward}
+          onCancel={cancelAdModal}
         />
       )}
     </main>
