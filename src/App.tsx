@@ -242,10 +242,10 @@ export default function App() {
     };
   }, [grantReward]);
 
-  const openReviveAd = useCallback(() => {
+    const openReviveAd = useCallback(() => {
     if (simRef.current.phase !== 'gameover' || simRef.current.reviveUsed) return;
     pendingAdRewardRef.current = 'revive';
-       if (typeof window.showRewardedAd === 'function') {
+    if (typeof window.showRewardedAd === 'function') {
       window.showRewardedAd('revive');
       return;
     }
@@ -253,10 +253,8 @@ export default function App() {
       window.showMobileRewardedAd('revive');
       return;
     }
-    }
     setAdModal({ step: 'watching', reward: 'revive' });
   }, []);
-
   const openRewardedPowerUpModal = useCallback(() => {
     pendingAdRewardRef.current = null;
     setAdModal({ step: 'select-powerup', reward: null });
