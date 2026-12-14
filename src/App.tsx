@@ -245,9 +245,14 @@ export default function App() {
   const openReviveAd = useCallback(() => {
     if (simRef.current.phase !== 'gameover' || simRef.current.reviveUsed) return;
     pendingAdRewardRef.current = 'revive';
+       if (typeof window.showRewardedAd === 'function') {
+      window.showRewardedAd('revive');
+      return;
+    }
     if (typeof window.showMobileRewardedAd === 'function') {
       window.showMobileRewardedAd('revive');
       return;
+    }
     }
     setAdModal({ step: 'watching', reward: 'revive' });
   }, []);
