@@ -12,7 +12,7 @@ declare global {
   }
 }
 
-const TEST_REWARDED_AD_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
+const TEST_REWARDED_AD_UNIT_ID = 'ca-app-pub-6479901620322601/9388519828';
 
 let isAdMobInitialized = false;
 let listenersAttached = false;
