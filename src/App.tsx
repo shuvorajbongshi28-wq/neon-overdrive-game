@@ -680,9 +680,14 @@ export default function App() {
         <RewardedAdModal
           initialStep={adModal.step}
           initialReward={adModal.reward}
-          onSelectReward={(reward) => {
-            pendingAdRewardRef.current = reward;
-          }}
+                        onSelectReward={(reward) => {
+                pendingAdRewardRef.current = reward;
+                if (typeof window.showRewardedAd === 'function') {
+                  window.showRewardedAd(reward);
+                } else if (typeof window.showMobileRewardedAd === 'function') {
+                  window.showMobileRewardedAd(reward);
+                }
+              }}
           onComplete={grantReward}
           onCancel={cancelAdModal}
         />
