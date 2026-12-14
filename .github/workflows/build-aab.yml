@@ -11,6 +11,8 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ADMOB_APP_ID: ca-app-pub-6479901620322601~2217642092
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -32,18 +34,60 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install Capacitor and add Android
+      - name: Configure Capacitor and sync Android
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor-community/admob --legacy-peer-deps
           cat << 'EOF' > capacitor.config.json
           {
-            "appId": "com.shuvorajbongshi.neonoverdrive",
+            "appId": "com.shuvo.neonoverdrive",
             "appName": "Neon Overdrive",
             "webDir": "dist"
           }
           EOF
           npx cap add android
-          npx cap copy android
+          npx cap sync android
+
+      - name: Add AdMob App ID to AndroidManifest.xml
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          node -e '
+            const fs = require("fs");
+            const path = process.argv[1];
+            const appId = process.env.ADMOB_APP_ID;
+            let xml = fs.readFileSync(path, "utf8");
+            const meta = `\n        <meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="${appId}" />`;
+            if (!xml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
+              xml = xml.replace("</application>", `${meta}\n    </application>`);
+              fs.writeFileSync(path, xml, "utf8");
+            }
+          ' "$MANIFEST"
+
+      - name: Decode keystore and configure signing
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
+          node -e '
+            const fs = require("fs");
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            const signingBlock = `
+    signingConfigs {
+        release {
+            storeFile file("release.keystore")
+            storePassword "${{ secrets.KEYSTORE_PASSWORD }}"
+            keyAlias "${{ secrets.KEY_ALIAS }}"
+            keyPassword "${{ secrets.KEY_PASSWORD }}"
+        }
+    }
+`;
+            if (!gradle.includes("signingConfigs")) {
+              gradle = gradle.replace("buildTypes {", `${signingBlock}\n    buildTypes {`);
+            }
+            gradle = gradle.replace(
+              /release\s*\{/,
+              "release {\n            signingConfig signingConfigs.release"
+            );
+            fs.writeFileSync(gradlePath, gradle, "utf8");
+          '
 
       - name: Fix Kotlin duplicate classes and build release AAB
         run: |
@@ -59,7 +103,7 @@ jobs:
           EOF
           cd android && ./gradlew bundleRelease --no-daemon
 
-      - name: Upload AAB artifact
+      - name: Upload AAB Artifact
         uses: actions/upload-artifact@v4
         with:
           name: neon-overdrive-aab
