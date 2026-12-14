@@ -50,44 +50,57 @@ jobs:
       - name: Add AdMob App ID to AndroidManifest.xml
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          node -e '
-            const fs = require("fs");
-            const path = process.argv[1];
-            const appId = process.env.ADMOB_APP_ID;
-            let xml = fs.readFileSync(path, "utf8");
-            const meta = `\n        <meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="${appId}" />`;
-            if (!xml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
-              xml = xml.replace("</application>", `${meta}\n    </application>`);
-              fs.writeFileSync(path, xml, "utf8");
-            }
+          python3 -c '
+          import os, sys
+          path = sys.argv[1]
+          app_id = os.environ["ADMOB_APP_ID"]
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+          meta = f"""
+                  <meta-data
+                      android:name="com.google.android.gms.ads.APPLICATION_ID"
+                      android:value="{app_id}" />"""
+          if "com.google.android.gms.ads.APPLICATION_ID" not in content:
+              content = content.replace("</application>", meta + "\n    </application>", 1)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content)
           ' "$MANIFEST"
 
       - name: Decode keystore and configure signing
         run: |
           echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
-          node -e '
-            const fs = require("fs");
-            const gradlePath = "android/app/build.gradle";
-            let gradle = fs.readFileSync(gradlePath, "utf8");
-            const signingBlock = `
-    signingConfigs {
-        release {
-            storeFile file("release.keystore")
-            storePassword "${{ secrets.KEYSTORE_PASSWORD }}"
-            keyAlias "${{ secrets.KEY_ALIAS }}"
-            keyPassword "${{ secrets.KEY_PASSWORD }}"
-        }
-    }
-`;
-            if (!gradle.includes("signingConfigs")) {
-              gradle = gradle.replace("buildTypes {", `${signingBlock}\n    buildTypes {`);
-            }
-            gradle = gradle.replace(
-              /release\s*\{/,
-              "release {\n            signingConfig signingConfigs.release"
-            );
-            fs.writeFileSync(gradlePath, gradle, "utf8");
+          python3 -c '
+          import os
+          gradle_path = "android/app/build.gradle"
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              gradle = f.read()
+          store_pw = os.environ["KEYSTORE_PASSWORD"]
+          key_alias = os.environ["KEY_ALIAS"]
+          key_pw = os.environ["KEY_PASSWORD"]
+          signing_block = f"""
+              signingConfigs {{
+                  release {{
+                      storeFile file("release.keystore")
+                      storePassword "{store_pw}"
+                      keyAlias "{key_alias}"
+                      keyPassword "{key_pw}"
+                  }}
+              }}
+          """
+          if "signingConfigs" not in gradle:
+              gradle = gradle.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
+          gradle = gradle.replace(
+              "buildTypes {\n        release {",
+              "buildTypes {\n        release {\n            signingConfig signingConfigs.release",
+              1
+          )
+          with open(gradle_path, "w", encoding="utf-8") as f:
+              f.write(gradle)
           '
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
       - name: Fix Kotlin duplicate classes and build release AAB
         run: |
