@@ -659,35 +659,16 @@ export default function App() {
           muted={muted}
           onToggleMute={toggleMute}
           onPause={pauseRun}
-          onRestart={startNewRun}
-          onTouchAction={handleTouchAction}
-        />
-      )}
+          onSelectReward={(reward) => {
+            pendingAdRewardRef.current = reward;
+            setAdModal(null);
+            if (typeof window.showRewardedAd === 'function') {
+              window.showRewardedAd(reward);
+            } else if (typeof window.showMobileRewardedAd === 'function') {
+              window.showMobileRewardedAd(reward);
+            }
+          }}
 
-      {(snapshot.phase === 'paused' || snapshot.phase === 'gameover') && (
-        <StatusModal
-          mode={snapshot.phase}
-          snapshot={snapshot}
-          onResume={snapshot.phase === 'paused' ? resumeRun : undefined}
-          onRestart={startNewRun}
-          onReturnTitle={returnToTitle}
-          onWatchAdRevive={snapshot.phase === 'gameover' ? openReviveAd : undefined}
-          onOpenRewardedPowerUp={snapshot.phase === 'paused' ? openRewardedPowerUpModal : undefined}
-        />
-      )}
-
-      {adModal && (
-        <RewardedAdModal
-          initialStep={adModal.step}
-          initialReward={adModal.reward}
-                        onSelectReward={(reward) => {
-                pendingAdRewardRef.current = reward;
-                if (typeof window.showRewardedAd === 'function') {
-                  window.showRewardedAd(reward);
-                } else if (typeof window.showMobileRewardedAd === 'function') {
-                  window.showMobileRewardedAd(reward);
-                }
-              }}
           onComplete={grantReward}
           onCancel={cancelAdModal}
         />
