@@ -12,7 +12,7 @@ export const LIVE_REWARDED_AD_UNIT_ID =
 let isAdMobInitialized = false;
 let listenersAttached = false;
 let activeRewardType: string | null = null;
-let rewardGrantedInSession = false;
+let pendingRewardToGrant: string | null = null;
 
 declare global {
   interface Window {
@@ -26,6 +26,15 @@ declare global {
       adUnitId?: string
     ) => Promise<void>;
   }
+}
+
+function triggerRewardCallback(rewardType: string) {
+  const run = () => {
+    if (typeof window.onRewardedAdComplete === 'function') {
+      window.onRewardedAdComplete(rewardType);
+    }
+  };
+  setTimeout(run, 120);
 }
 
 export async function initAdMob(): Promise<void> {
@@ -47,16 +56,19 @@ export async function initAdMob(): Promise<void> {
       const resolvedType =
         (reward as { type?: string } | undefined)?.type ||
         activeRewardType ||
-        'extra_life';
-      rewardGrantedInSession = true;
-      if (typeof window.onRewardedAdComplete === 'function') {
-        window.onRewardedAdComplete(resolvedType);
-      }
+        'revive';
+      pendingRewardToGrant = resolvedType;
     });
 
     AdMob.addListener(RewardAdPluginEvents.Dismissed, () => {
+      const rewardToGive = pendingRewardToGrant;
+      pendingRewardToGrant = null;
       activeRewardType = null;
-      rewardGrantedInSession = false;
+
+      if (rewardToGive) {
+        triggerRewardCallback(rewardToGive);
+      }
+
       prepareRewardedAd().catch(() => {});
     });
   }
@@ -80,16 +92,14 @@ export async function prepareRewardedAd(
 }
 
 export async function showRewardedAd(
-  rewardType: string = 'extra_life',
+  rewardType: string = 'revive',
   adUnitId: string = TEST_REWARDED_AD_UNIT_ID
 ): Promise<void> {
   activeRewardType = rewardType;
-  rewardGrantedInSession = false;
+  pendingRewardToGrant = null;
 
   if (!Capacitor.isNativePlatform()) {
-    if (typeof window.onRewardedAdComplete === 'function') {
-      window.onRewardedAdComplete(rewardType);
-    }
+    triggerRewardCallback(rewardType);
     return;
   }
 
@@ -99,9 +109,8 @@ export async function showRewardedAd(
     await AdMob.showRewardVideoAd();
   } catch (err) {
     console.error('Rewarded ad error:', err);
-    if (!rewardGrantedInSession && typeof window.onRewardedAdComplete === 'function') {
-      window.onRewardedAdComplete(rewardType);
-    }
+    activeRewardType = null;
+    pendingRewardToGrant = null;
   }
 }
 
