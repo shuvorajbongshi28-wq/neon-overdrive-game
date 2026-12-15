@@ -2,20 +2,31 @@ import { Capacitor } from '@capacitor/core';
 import {
   AdMob,
   RewardAdPluginEvents,
-  RewardAdOptions,
+  type RewardAdOptions,
 } from '@capacitor-community/admob';
 
-declare global {
-  interface Window {
-    onRewardedAdComplete?: (rewardType?: string) => void;
-    showRewardedAd?: (rewardType?: string) => Promise<void>;
-  }
-}
-
-const TEST_REWARDED_AD_UNIT_ID = 'ca-app-pub-6479901620322601/9388519828';
+const TEST_REWARDED_AD_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
+export const LIVE_REWARDED_AD_UNIT_ID =
+  'ca-app-pub-6479901620322601/9388519828';
 
 let isAdMobInitialized = false;
 let listenersAttached = false;
+let activeRewardType: string | null = null;
+let rewardGrantedInSession = false;
+
+declare global {
+  interface Window {
+    onRewardedAdComplete?: (rewardType?: string | { type?: string }) => void;
+    showRewardedAd?: (
+      rewardType?: string,
+      adUnitId?: string
+    ) => Promise<void>;
+    showMobileRewardedAd?: (
+      rewardType?: string,
+      adUnitId?: string
+    ) => Promise<void>;
+  }
+}
 
 export async function initAdMob(): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
@@ -33,13 +44,19 @@ export async function initAdMob(): Promise<void> {
     listenersAttached = true;
 
     AdMob.addListener(RewardAdPluginEvents.Rewarded, (reward) => {
-      const type = reward?.type || 'extra_life';
+      const resolvedType =
+        (reward as { type?: string } | undefined)?.type ||
+        activeRewardType ||
+        'extra_life';
+      rewardGrantedInSession = true;
       if (typeof window.onRewardedAdComplete === 'function') {
-        window.onRewardedAdComplete(type);
+        window.onRewardedAdComplete(resolvedType);
       }
     });
 
     AdMob.addListener(RewardAdPluginEvents.Dismissed, () => {
+      activeRewardType = null;
+      rewardGrantedInSession = false;
       prepareRewardedAd().catch(() => {});
     });
   }
@@ -66,6 +83,9 @@ export async function showRewardedAd(
   rewardType: string = 'extra_life',
   adUnitId: string = TEST_REWARDED_AD_UNIT_ID
 ): Promise<void> {
+  activeRewardType = rewardType;
+  rewardGrantedInSession = false;
+
   if (!Capacitor.isNativePlatform()) {
     if (typeof window.onRewardedAdComplete === 'function') {
       window.onRewardedAdComplete(rewardType);
@@ -79,9 +99,13 @@ export async function showRewardedAd(
     await AdMob.showRewardVideoAd();
   } catch (err) {
     console.error('Rewarded ad error:', err);
+    if (!rewardGrantedInSession && typeof window.onRewardedAdComplete === 'function') {
+      window.onRewardedAdComplete(rewardType);
+    }
   }
 }
 
 if (typeof window !== 'undefined') {
   window.showRewardedAd = showRewardedAd;
+  window.showMobileRewardedAd = showRewardedAd;
 }
