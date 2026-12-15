@@ -34,7 +34,7 @@ function triggerRewardCallback(rewardType: string) {
       window.onRewardedAdComplete(rewardType);
     }
   };
-  setTimeout(run, 120);
+  setTimeout(run, 150);
 }
 
 export async function initAdMob(): Promise<void> {
@@ -53,10 +53,12 @@ export async function initAdMob(): Promise<void> {
     listenersAttached = true;
 
     AdMob.addListener(RewardAdPluginEvents.Rewarded, (reward) => {
+      const rewardObjType =
+        typeof reward === 'object' && reward !== null && 'type' in reward
+          ? String((reward as { type?: unknown }).type || '')
+          : '';
       const resolvedType =
-        (reward as { type?: string } | undefined)?.type ||
-        activeRewardType ||
-        'revive';
+        activeRewardType || rewardObjType || 'revive';
       pendingRewardToGrant = resolvedType;
     });
 
@@ -95,11 +97,13 @@ export async function showRewardedAd(
   rewardType: string = 'revive',
   adUnitId: string = TEST_REWARDED_AD_UNIT_ID
 ): Promise<void> {
-  activeRewardType = rewardType;
+  activeRewardType = rewardType || 'revive';
   pendingRewardToGrant = null;
 
   if (!Capacitor.isNativePlatform()) {
-    triggerRewardCallback(rewardType);
+    const fallbackReward = activeRewardType;
+    activeRewardType = null;
+    triggerRewardCallback(fallbackReward);
     return;
   }
 
@@ -117,4 +121,9 @@ export async function showRewardedAd(
 if (typeof window !== 'undefined') {
   window.showRewardedAd = showRewardedAd;
   window.showMobileRewardedAd = showRewardedAd;
+  if (Capacitor.isNativePlatform()) {
+    initAdMob()
+      .then(() => prepareRewardedAd())
+      .catch(() => {});
+  }
 }
